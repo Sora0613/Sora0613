@@ -51,14 +51,11 @@ STACK = [
 LANG_COLOR = {"PHP": "#7A86B8", "TypeScript": "#3178C6", "Go": "#00ADD8", "Python": "#3572A5",
               "JavaScript": "#E0C341", "HTML": "#E34C26", "CSS": "#663399"}
 
-# (repo名, 言語, 説明, 公開URLがあれば表示用ラベル)
+# (表示名, 説明, 下部に出すラベル, Live表示)
 PROJECTS = [
-    ("RecruitCompanyCompare", "TypeScript", "上場企業の公開データをもとに、指定した条件を満たすかを確認できる就活向けPWA。", "Live"),
-    ("InventoryController", "PHP", "家の食材の在庫を一括で管理。買い物リストや在庫一覧を人と共有できます。", None),
-    ("QBox", "PHP", "SNSで匿名の質問を送れる Web アプリ。", None),
-    ("Laravel-Share-Playlists", "PHP", "プラットフォームを問わないプレイリストを作成・共有できます。", None),
-    ("go_article_api", "Go", "記事の投稿・取得ができる API の実装。", None),
-    ("ReactWeatherNews", "TypeScript", "React で作った天気予報サイト。", "Live"),
+    ("nigiwai（賑わい）",
+     "マイクラ（Minecraft）のサーバーリスト。Java 版・統合版のサーバーを、曜日と時間ごとの人数、5 問の相性診断、遊び方の地図から探せます。",
+     "nigiwai.info", "Live"),
 ]
 
 
@@ -164,24 +161,21 @@ def section(t: dict, num: str, name: str) -> str:
     return svg(h, body, t, title=name)
 
 
-def tile(t: dict, name: str, lang: str, desc: str, live: str | None) -> str:
-    # 外枠に余白（G）を持たせ、50% 幅で横に2枚並べたときに隙間ができるようにする
-    G = 8
-    w, h = 600, 236
-    x0, y0, x1, y1 = G, G, w - G, h - G
-    parts = [f'<rect x="{x0+0.5}" y="{y0+0.5}" width="{x1-x0-1}" height="{y1-y0-1}" rx="16" fill="url(#bg)" stroke="{t["line"]}"/>',
-             f'<text x="{x0+32}" y="{y0+56}" font-family="{SANS}" font-size="27" font-weight="700" fill="{t["ink"]}">{escape(name)}</text>',
-             f'<text x="{x1-32}" y="{y0+54}" text-anchor="end" font-family="{MONO}" font-size="20" fill="{t["faint"]}">↗</text>']
-    y = y0 + 98
-    for line in wrap(desc, 17, x1 - x0 - 64)[:3]:
-        parts.append(f'<text x="{x0+32}" y="{y}" font-family="{SANS}" font-size="17" fill="{t["sub"]}">{escape(line)}</text>')
-        y += 28
-    parts.append(f'<circle cx="{x0+38}" cy="{y1-34}" r="6" fill="{LANG_COLOR.get(lang, t["accent"])}"/>'
-                 f'<text x="{x0+52}" y="{y1-28}" font-family="{MONO}" font-size="15" fill="{t["sub"]}">{escape(lang)}</text>')
+def tile(t: dict, name: str, desc: str, foot: str, live: str | None) -> str:
+    h = 230
+    parts = [frame(W, h, t),
+             f'<text x="56" y="76" font-family="{SANS}" font-size="34" font-weight="700" fill="{t["ink"]}">{escape(name)}</text>',
+             f'<text x="{W-56}" y="72" text-anchor="end" font-family="{MONO}" font-size="22" fill="{t["faint"]}">↗</text>']
+    y = 124
+    for line in wrap(desc, 19, W - 112)[:3]:
+        parts.append(f'<text x="56" y="{y}" font-family="{SANS}" font-size="19" fill="{t["sub"]}">{escape(line)}</text>')
+        y += 32
+    parts.append(f'<circle cx="62" cy="{h-40}" r="5" fill="{t["accent"]}"/>'
+                 f'<text x="76" y="{h-34}" font-family="{MONO}" font-size="16" fill="{t["sub"]}">{escape(foot)}</text>')
     if live:
-        parts.append(f'<rect x="{x1-102}" y="{y1-52}" width="70" height="28" rx="14" fill="none" stroke="{t["accent"]}"/>'
-                     f'<text x="{x1-67}" y="{y1-32}" text-anchor="middle" font-family="{MONO}" font-size="14" fill="{t["accent"]}">{live}</text>')
-    return svg(h, "".join(parts), t, w=w, title=f"{name} — {desc} ({lang})")
+        parts.append(f'<rect x="{W-128}" y="{h-58}" width="72" height="30" rx="15" fill="none" stroke="{t["accent"]}"/>'
+                     f'<text x="{W-92}" y="{h-37}" text-anchor="middle" font-family="{MONO}" font-size="14" fill="{t["accent"]}">{live}</text>')
+    return svg(h, "".join(parts), t, title=f"{name} — {desc}")
 
 
 def footer(t: dict) -> str:
@@ -212,8 +206,7 @@ def main() -> None:
             "link-portfolio": link_pill(t, "Portfolio  s0r4.jp"),
             "link-mail": link_pill(t, "Email"),
         }
-        for p in PROJECTS:
-            files[f"tile-{p[0].lower()}"] = tile(t, *p)
+        files["tile-nigiwai"] = tile(t, *PROJECTS[0])
         for name, content in files.items():
             (OUT / f"{name}-{mode}.svg").write_text(content, encoding="utf-8")
 
