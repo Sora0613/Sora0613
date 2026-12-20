@@ -3,8 +3,15 @@
 
 使い方: python3 scripts/build.py   → assets/ に SVG を書き出す
 内容を変えるときは、下の PROFILE / STACK / PROJECTS を編集して再実行する。
+
+Activity カードは GitHub API から集計する。環境変数 GITHUB_TOKEN が無いときは作らない
+（既存の activity-*.svg をそのまま残す）。GitHub Actions で1時間ごとに更新する。
 """
+import json
+import os
 import random
+import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -21,6 +28,13 @@ THEMES = {
     "dark": dict(bg1="#0A0F1E", bg2="#121B34", card="#0F1628", ink="#E9EEFB", sub="#9AA8C6",
                  faint="#66748F", line="#25304C", accent="#7EA8FF", accent2="#3E63B8",
                  chip="#162039", chipline="#2A3757", star="#C9D6F5"),
+}
+
+LOGIN = "Sora0613"
+# Activity のヒートマップの濃淡（0件 → 多い）
+HEAT = {
+    "light": ["#E3EAF6", "#B9CDF5", "#84A8F1", "#4E80EA", "#2858C9"],
+    "dark": ["#161F37", "#22396C", "#30529C", "#4B76D4", "#7EA8FF"],
 }
 
 PROFILE = {
@@ -196,17 +210,152 @@ def link_pill(t: dict, text: str) -> str:
     return svg(h, body, t, w=w, title=text)
 
 
+QUERY = """
+query($login: String!) {
+  user(login: $login) {
+    followers { totalCount }
+    contributionsCollection {
+      contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }
+      totalPullRequestContributions
+    }
+    repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, first: 100) {
+      totalCount
+      nodes { stargazerCount languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name color } } } }
+    }
+  }
+}
+"""
+
+
+def fetch_activity(token: str) -> dict:
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=json.dumps({"query": QUERY, "variables": {"login": LOGIN}}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        res = json.load(r)
+    if "errors" in res:
+        raise RuntimeError(res["errors"])
+    u = res["data"]["user"]
+    cal = u["contributionsCollection"]["contributionCalendar"]
+    days = [(d["date"], d["contributionCount"]) for w in cal["weeks"] for d in w["contributionDays"]]
+    langs: dict[str, list] = {}
+    for repo in u["repositories"]["nodes"]:
+        for e in repo["languages"]["edges"]:
+            n = e["node"]["name"]
+            langs.setdefault(n, [0, e["node"]["color"] or "#8A97AE"])[0] += e["size"]
+    return {
+        "total": cal["totalContributions"],
+        "days": days,
+        "repos": u["repositories"]["totalCount"],
+        "stars": sum(r["stargazerCount"] for r in u["repositories"]["nodes"]),
+        "prs": u["contributionsCollection"]["totalPullRequestContributions"],
+        "langs": sorted(((n, v[0], v[1]) for n, v in langs.items()), key=lambda x: -x[1]),
+    }
+
+
+def streaks(days: list[tuple[str, int]], today: date) -> tuple[int, int]:
+    """(現在の連続日数, 最長の連続日数)。今日がまだ0件なら昨日から数える。"""
+    counts = {d: c for d, c in days}
+    longest = run = 0
+    for _, c in days:
+        run = run + 1 if c > 0 else 0
+        longest = max(longest, run)
+    cur, d = 0, today
+    if counts.get(d.isoformat(), 0) == 0:
+        d -= timedelta(days=1)
+    while counts.get(d.isoformat(), 0) > 0:
+        cur += 1
+        d -= timedelta(days=1)
+    return cur, longest
+
+
+def level(c: int, mx: int) -> int:
+    """0件は0、それ以外は上位5%の値を基準に1〜4の4段階。"""
+    if c <= 0:
+        return 0
+    r = c / max(mx, 1)
+    return 1 if r <= 0.25 else 2 if r <= 0.5 else 3 if r <= 0.75 else 4
+
+
+def activity(t: dict, mode: str, a: dict, today: date) -> str:
+    h = 550
+    parts = [frame(W, h, t), label(56, 62, "04", "Activity", t)]
+    cur, longest = streaks(a["days"], today)
+    metrics = [(f'{a["total"]:,}', "contributions / last year"), (f"{cur}", "current streak (days)"),
+               (f"{longest}", "longest streak (days)"), (f'{a["repos"]}', "public repositories"),
+               (f'{a["stars"]}', "stars")]
+    colw = (W - 112) / len(metrics)
+    for i, (v, k) in enumerate(metrics):
+        x = 56 + i * colw
+        parts.append(f'<text x="{x:.0f}" y="132" font-family="{SANS}" font-size="38" font-weight="700" fill="{t["ink"]}">{v}</text>'
+                     f'<text x="{x:.0f}" y="160" font-family="{MONO}" font-size="13" fill="{t["sub"]}">{escape(k)}</text>')
+    # ヒートマップ（週ごとに縦7マス）
+    days = a["days"]
+    first = date.fromisoformat(days[0][0])
+    pad = (first.weekday() + 1) % 7  # 日曜始まり
+    mx = sorted(c for _, c in days)[int(len(days) * 0.95)] or 1
+    cell, gap = 17, 3.6
+    weeks = (pad + len(days) + 6) // 7
+    x0 = 56 + ((W - 112) - (weeks * (cell + gap) - gap)) / 2
+    y0 = 228
+    for i, (d, c) in enumerate(days):
+        k = i + pad
+        x, y = x0 + (k // 7) * (cell + gap), y0 + (k % 7) * (cell + gap)
+        parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell}" height="{cell}" rx="4" fill="{HEAT[mode][level(c, mx)]}"/>')
+    # 月ラベル
+    last_m = None
+    for i, (d, _) in enumerate(days):
+        dd = date.fromisoformat(d)
+        if dd.day <= 7 and dd.month != last_m and (i + pad) % 7 == 0:
+            last_m = dd.month
+            x = x0 + ((i + pad) // 7) * (cell + gap)
+            parts.append(f'<text x="{x:.1f}" y="{y0-12}" font-family="{MONO}" font-size="12" fill="{t["faint"]}">{dd.strftime("%b")}</text>')
+    # 言語の比率バー
+    langs = a["langs"][:6]
+    total = sum(b for _, b, _ in a["langs"]) or 1
+    by = 424
+    parts.append(f'<text x="56" y="{by-14}" font-family="{MONO}" font-size="13" fill="{t["sub"]}">languages by code size (public repos)</text>')
+    parts.append(f'<clipPath id="lb"><rect x="56" y="{by}" width="{W-112}" height="12" rx="6"/></clipPath><g clip-path="url(#lb)">')
+    x = 56.0
+    for n, b, col in langs:
+        w = (W - 112) * b / total
+        parts.append(f'<rect x="{x:.1f}" y="{by}" width="{w:.1f}" height="12" fill="{col}"/>')
+        x += w
+    parts.append(f'<rect x="{x:.1f}" y="{by}" width="{max(0, W-56-x):.1f}" height="12" fill="{t["line"]}"/></g>')
+    lx, ly = 56.0, by + 50
+    for n, b, col in langs:
+        txt = f"{n} {100*b/total:.1f}%"
+        wv = text_width(txt, 15) + 44
+        if lx + wv > W - 56:
+            lx, ly = 56.0, ly + 30
+        parts.append(f'<circle cx="{lx+6:.1f}" cy="{ly-5}" r="6" fill="{col}"/>'
+                     f'<text x="{lx+20:.1f}" y="{ly}" font-family="{SANS}" font-size="15" fill="{t["ink"]}">{escape(n)}'
+                     f'<tspan fill="{t["sub"]}" font-family="{MONO}" font-size="13"> {100*b/total:.1f}%</tspan></text>')
+        lx += wv
+    parts.append(f'<text x="{W-56}" y="{h-28}" text-anchor="end" font-family="{MONO}" font-size="12" fill="{t["faint"]}">updated {today.isoformat()}</text>')
+    alt = (f'Activity — {a["total"]:,} contributions in the last year, current streak {cur} days, '
+           f'{a["repos"]} public repositories, {a["stars"]} stars. Languages: '
+           + ", ".join(f"{n} {100*b/total:.1f}%" for n, b, _ in langs))
+    return svg(h, "".join(parts), t, title=alt)
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
+    token = os.environ.get("GITHUB_TOKEN")
+    act = fetch_activity(token) if token else None
+    today = date.today()
     for mode, t in THEMES.items():
         files = {
             "hero": hero(t, mode), "about": about(t), "stack": stack(t), "footer": footer(t),
             "section-projects": section(t, "03", "Projects"),
-            "section-activity": section(t, "04", "Activity"),
             "link-portfolio": link_pill(t, "Portfolio  s0r4.jp"),
             "link-mail": link_pill(t, "Email"),
         }
         files["tile-nigiwai"] = tile(t, *PROJECTS[0])
+        if act:
+            files["activity"] = activity(t, mode, act, today)
         for name, content in files.items():
             (OUT / f"{name}-{mode}.svg").write_text(content, encoding="utf-8")
 

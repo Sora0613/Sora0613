@@ -8,12 +8,7 @@
 
 <a href="https://nigiwai.info"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/tile-nigiwai-dark.svg"><img src="assets/tile-nigiwai-light.svg" width="100%" alt="nigiwai — マイクラ（Minecraft）のサーバーリスト。Java 版・統合版のサーバーを、曜日と時間ごとの人数、5 問の相性診断、遊び方の地図から探せます。"></picture></a>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/section-activity-dark.svg"><img src="assets/section-activity-light.svg" width="100%" alt="Activity"></picture>
-
-<p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://github-readme-stats-clone-git-main-sora0613s-projects.vercel.app/api/?username=Sora0613&theme=dark&show_icons=true&rank_icon=github&hide_border=true&bg_color=00000000"><img height="170" alt="GitHub Stats" src="https://github-readme-stats-clone-git-main-sora0613s-projects.vercel.app/api/?username=Sora0613&show_icons=true&rank_icon=github&hide_border=true&bg_color=00000000"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://github-readme-stats-clone-git-main-sora0613s-projects.vercel.app/api/top-langs/?username=Sora0613&theme=dark&layout=compact&hide_border=true&bg_color=00000000"><img height="170" alt="Top Languages" src="https://github-readme-stats-clone-git-main-sora0613s-projects.vercel.app/api/top-langs/?username=Sora0613&layout=compact&hide_border=true&bg_color=00000000"></picture>
-</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.svg"><img src="assets/activity-light.svg" width="100%" alt="Activity — contributions, streaks, repositories and languages"></picture>
 
 <p>
 <a href="https://s0r4.jp"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/link-portfolio-dark.svg"><img src="assets/link-portfolio-light.svg" alt="Portfolio: s0r4.jp"></picture></a>&nbsp;
