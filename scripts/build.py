@@ -5,7 +5,7 @@
 内容を変えるときは、下の PROFILE / STACK / PROJECTS を編集して再実行する。
 
 Activity カードは GitHub API から集計する。環境変数 GITHUB_TOKEN が無いときは作らない
-（既存の activity-*.svg をそのまま残す）。GitHub Actions で毎日更新する。
+（既存の activity-*.svg をそのまま残す）。GitHub Actions で1時間ごとに更新する。
 """
 import json
 import os

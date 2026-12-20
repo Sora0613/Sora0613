@@ -2,7 +2,7 @@ name: Update activity card
 
 on:
   schedule:
-    - cron: "30 15 * * *"  # 毎日 0:30 JST
+    - cron: "17 * * * *"  # 1時間ごと（毎時17分）
   workflow_dispatch:
 
 permissions:
